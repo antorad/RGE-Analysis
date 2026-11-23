@@ -284,7 +284,7 @@ void processTuple(TNtuple* input_tuple, TString output_location) {
 	gSystem->Exec(command.c_str());
 	TFile *output = new TFile(output_location+"out_clas12.root","RECREATE");
 
-	Float_t pid, NDF, chi2, Q2, nu, vz, vt, z_h, p, p_T2, p_L2, E_total, E_ECIN, E_PCAL, E_ECOU, event_num, vx_elec, vy_elec, vz_elec, vt_elec, phi, x_bjorken, y_bjorken, W2, charge, beta, sector, phi_PQ, theta, vx, vy, status, PCAL_V, PCAL_W, DC_R1_edge, DC_R2_edge, DC_R3_edge, DC_R1_x, DC_R2_x, DC_R3_x, DC_R1_y, DC_R2_y, DC_R3_y, targ_type, path_tof, time_tof, start_time, tof_elec, D_T, D_Tp, D_Te; 
+	Float_t pid, NDF, chi2, Q2, nu, vz, vt, z_h, p, p_T2, p_L2, E_total, E_ECIN, E_PCAL, E_ECOU, event_num, vx_elec, vy_elec, vz_elec, vt_elec, Q2_elec, phi, x_bjorken, y_bjorken, W2, charge, beta, sector, phi_PQ, theta, vx, vy, status, PCAL_V, PCAL_W, DC_R1_edge, DC_R2_edge, DC_R3_edge, DC_R1_x, DC_R2_x, DC_R3_x, DC_R1_y, DC_R2_y, DC_R3_y, targ_type, path_tof, time_tof, start_time, tof_elec, D_T, D_Tp, D_Te; 
 	Float_t rad2deg = 57.2958;
 
 	cout<<"Reading input tuple"<<endl;
@@ -345,14 +345,15 @@ void processTuple(TNtuple* input_tuple, TString output_location) {
 
 	vz_elec = -99;
 	vt_elec = -99;
+	Q2_elec = -99;
 	bool valid_electron = false;
 
     cout<<"Starting processing loop "<<endl;
 	//Selection of particles
 	Long64_t n_entries = input_tuple->GetEntries();
-	for (Long64_t i=0;i<n_entries;i++) { //changed n_entries to 1000000 for testing
+	for (Long64_t i=0;i<1000000;i++) { //changed n_entries to 1000000 for testing
 		input_tuple->GetEntry(i);
-		if (pid == 11){
+		if (pid == 11 && Q2_elec!=Q2){//To discard same event electrons
 			valid_electron = false;
 			targ_type = vertex_sel(sector, vz);
 			elec_vars[0]  = pid;
@@ -389,28 +390,29 @@ void processTuple(TNtuple* input_tuple, TString output_location) {
 			elec_vars[31] = DC_R2_y;
 			elec_vars[32] = DC_R3_y;
 			raw_elec_tuple->Fill(elec_vars);
-		}
-		// Check if the particle fullfills being the scattered electron.
-		if  ((pid==11 && status<=-2000 && status>-3000				//basic FD electron cut from CLAS12 event builder
-			&& Q2>Q2_min && W2>W2_min && y_bjorken<y_bjorken_max 	//DIS cuts
-			//&& p>p_min && p<p_max									//momentum cut
-			//&& theta*rad2deg>theta_min							//theta cut
-			&& PCAL_V>PCAL_V_fc && PCAL_W>PCAL_W_fc					//PCAL fiducial cuts
-			&& DC_R1_edge>DC_R1_fc_e && DC_R2_edge>DC_R1_fc_e && DC_R3_edge>DC_R3_fc_e //DC fiducial cuts
-			//sector based cuts
-			&& psf_eval(sector, p, E_PCAL, E_ECIN) //Partial sampling fraction
-			&& sf_eval(sector, p, E_total) //Partial sampling fraction
-			)
-			|| ((thrown) && pid==11 && Q2>Q2_min && W2>W2_min && y_bjorken<y_bjorken_max)) { //thrown
-			elec_tuple->Fill(elec_vars);
-			vx_elec = vx;
-			vy_elec = vy;
-			vz_elec = vz;
-			vt_elec = vt;
-			tof_elec = time_tof;
-			valid_electron = true;
-		}
+			Q2_elec = Q2; //To discard same event electrons
 
+			// Check if the particle fullfills being the scattered electron.
+			if  ((pid==11 && status<=-2000 && status>-3000				//basic FD electron cut from CLAS12 event builder
+				&& Q2>Q2_min && W2>W2_min && y_bjorken<y_bjorken_max 	//DIS cuts
+				//&& p>p_min && p<p_max									//momentum cut
+				//&& theta*rad2deg>theta_min							//theta cut
+				&& PCAL_V>PCAL_V_fc && PCAL_W>PCAL_W_fc					//PCAL fiducial cuts
+				&& DC_R1_edge>DC_R1_fc_e && DC_R2_edge>DC_R1_fc_e && DC_R3_edge>DC_R3_fc_e //DC fiducial cuts
+				//sector based cuts
+				&& psf_eval(sector, p, E_PCAL, E_ECIN) //Partial sampling fraction
+				&& sf_eval(sector, p, E_total) //Partial sampling fraction
+				)
+				|| ((thrown) && pid==11 && Q2>Q2_min && W2>W2_min && y_bjorken<y_bjorken_max)) { //thrown
+				elec_tuple->Fill(elec_vars);
+				vx_elec = vx;
+				vy_elec = vy;
+				vz_elec = vz;
+				vt_elec = vt;
+				tof_elec = time_tof;
+				valid_electron = true;
+			}
+		}
 		// Check if the particle is not an electron.
 		else if (valid_electron){
 			hadron_vars[0]  = pid;
