@@ -8,3 +8,5 @@ __pycache__/
 *.pdf
 *.root
 /ahmed_plots/*
+/output*
+/plots*
