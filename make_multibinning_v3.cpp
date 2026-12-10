@@ -48,7 +48,7 @@ void make_multibinning_v3(int run_N=000000, TString Target="C", int Hadron_pid=2
     }
 
     //variables neccesaries for binning and cuts 
-    Float_t Q2, nu, z_h, p_T2, phi_PQ, targ_type;
+    Float_t Q2, nu, z_h, p_T2, phi_PQ, targ_type, weight;
 
     cout<<"Reading input"<<endl;
     //------Read branches with variables needed for cuts and plots------
@@ -58,6 +58,7 @@ void make_multibinning_v3(int run_N=000000, TString Target="C", int Hadron_pid=2
     h_tuple->SetBranchAddress("p_T2",&p_T2);
     h_tuple->SetBranchAddress("phi_PQ",&phi_PQ);
     h_tuple->SetBranchAddress("targ_type",&targ_type);
+    h_tuple->SetBranchAddress("weight",&weight);
 
     cout<<"Calculanting bin ranges"<<endl;
     //Ranges and step size per variable
@@ -86,8 +87,8 @@ void make_multibinning_v3(int run_N=000000, TString Target="C", int Hadron_pid=2
 
         bool valid_bin = (bin_Zh>=0 && bin_Zh<N_Zh && bin_Pt2>=0 && bin_Pt2<N_Pt2 && bin_Phi>=0 && bin_Phi<N_Phi);
 
-        if      (valid_bin && targ_type==1){hists_liq[bin_Zh][bin_Pt2][bin_Phi]->Fill(nu, Q2);}
-        else if (valid_bin && targ_type==2){hists_sol[bin_Zh][bin_Pt2][bin_Phi]->Fill(nu, Q2);} 
+        if      (valid_bin && targ_type==1){hists_liq[bin_Zh][bin_Pt2][bin_Phi]->Fill(nu, Q2, weight);}
+        else if (valid_bin && targ_type==2){hists_sol[bin_Zh][bin_Pt2][bin_Phi]->Fill(nu, Q2, weight);} 
     }
 
 int total_sol = 0; 
@@ -112,8 +113,8 @@ cout<<"Total liquid entries: "<<total_liq<<endl;;
     //Get electron tuple from file
     TNtuple* elec_tuple = (TNtuple*)input->Get("elec_tuple");
     //draw 2D Q2vsNu histogram to save on memory
-    elec_tuple->Draw(Form("Q2:nu>>h2_elec_sol(%i,%f,%f,%i,%f,%f)",N_Nu,Nu_bins[0],Nu_bins[N_Nu], N_Q2,Q2_bins[0],Q2_bins[N_Q2]), "targ_type==2", "goff");
-    elec_tuple->Draw(Form("Q2:nu>>h2_elec_liq(%i,%f,%f,%i,%f,%f)",N_Nu,Nu_bins[0],Nu_bins[N_Nu], N_Q2,Q2_bins[0],Q2_bins[N_Q2]), "targ_type==1", "goff");
+    elec_tuple->Draw(Form("Q2:nu>>h2_elec_sol(%i,%f,%f,%i,%f,%f)",N_Nu,Nu_bins[0],Nu_bins[N_Nu], N_Q2,Q2_bins[0],Q2_bins[N_Q2]), "(targ_type==2)*weight", "goff");
+    elec_tuple->Draw(Form("Q2:nu>>h2_elec_liq(%i,%f,%f,%i,%f,%f)",N_Nu,Nu_bins[0],Nu_bins[N_Nu], N_Q2,Q2_bins[0],Q2_bins[N_Q2]), "(targ_type==1)*weight", "goff");
     //Get 2D from memory an save them in TH2Ds
     TH2D *h2_elec_sol = (TH2D*)gDirectory->Get("h2_elec_sol");
     TH2D *h2_elec_liq = (TH2D*)gDirectory->Get("h2_elec_liq"); 

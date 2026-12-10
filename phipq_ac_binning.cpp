@@ -50,7 +50,7 @@ void phipq_ac_binning(int run_N=000000, TString Target="C", int Hadron_pid=211, 
     }
 
     //variables neccesaries for binning and cuts 
-    Float_t Q2, nu, z_h, p_T2, phi_PQ, targ_type;
+    Float_t Q2, nu, z_h, p_T2, phi_PQ, targ_type, weight;
 
     cout<<"Reading input"<<endl;
     //------Read branches with variables needed for cuts and plots------
@@ -60,6 +60,7 @@ void phipq_ac_binning(int run_N=000000, TString Target="C", int Hadron_pid=211, 
     h_tuple->SetBranchAddress("p_T2",&p_T2);
     h_tuple->SetBranchAddress("phi_PQ",&phi_PQ);
     h_tuple->SetBranchAddress("targ_type",&targ_type);
+    h_tuple->SetBranchAddress("weight",&weight);
 
     cout<<"Calculanting bin ranges"<<endl;
     //Ranges and step size per variable
@@ -92,8 +93,8 @@ void phipq_ac_binning(int run_N=000000, TString Target="C", int Hadron_pid=211, 
 
         bool valid_bin = (bin_Zh>=0 && bin_Zh<N_Zh && bin_Pt2>=0 && bin_Pt2<N_Pt2 && bin_Q2>=0 && bin_Q2<N_Q2 && bin_Nu>=0 && bin_Nu<N_Nu);
 
-        if      (valid_bin && targ_type==1){hists_liq[bin_Zh][bin_Pt2][bin_Q2][bin_Nu]->Fill(phi_PQ);}
-        else if (valid_bin && targ_type==2){hists_sol[bin_Zh][bin_Pt2][bin_Q2][bin_Nu]->Fill(phi_PQ);} 
+        if      (valid_bin && targ_type==1){hists_liq[bin_Zh][bin_Pt2][bin_Q2][bin_Nu]->Fill(phi_PQ,weight);}
+        else if (valid_bin && targ_type==2){hists_sol[bin_Zh][bin_Pt2][bin_Q2][bin_Nu]->Fill(phi_PQ,weight);} 
     }
 
     cout<<"Saving histograms to disk"<<endl;
