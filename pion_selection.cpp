@@ -1,17 +1,69 @@
-#include "include.h"
+//Bin width 0.2 GeV
+//Fit Gaussian region -0.25 to 0.20
+//Fit limit region 0.4 to 9 GeV
+//Pion criteria: trigger electron, pid (-)211 and 2000<status<3000
+//Fit mu + 3 sigma points
+//sqrt(pow([s_up],2)+pow(([k_up]/x),2))+[c_up]*x"
+//+-1.5 deltaT
 
+#include "include.h"
 using namespace std;
 
-void processChain(TChain* input_tuple, TString output_location){
-    gStyle->SetOptStat(0);
+bool valid_pion(double p, double D_T){ //using carbon for now (decide if using a universal cut or different for everyone)
+    double up_lim = sqrt(pow(pion_cuts[0],2)+pow(pion_cuts[1]/pow(p,pion_cuts[2]),2));
+    double low_lim = -sqrt(pow(pion_cuts[3],2)+pow(pion_cuts[4]/pow(p,pion_cuts[5]),2));
+
+    return (D_T< up_lim && D_T > low_lim);
+}
+
+bool valid_pionm(double p, double D_T){ //using carbon for now (decide if using a universal cut or different for everyone)
+    double up_lim = sqrt(pow(pionm_cuts[0],2)+pow(pionm_cuts[1]/pow(p,pionm_cuts[2]),2));
+    double low_lim = -sqrt(pow(pionm_cuts[3],2)+pow(pionm_cuts[4]/pow(p,pionm_cuts[5]),2));
+
+    return (D_T< up_lim && D_T > low_lim);
+}
+
+//Main function that recieves a run number as the input
+void pion_selection(int run_N=000000, TString Target="unkw", int Hadron_pid=211, TString type="data"){
     ROOT::EnableImplicitMT();
 
-    //Output root file
-    TFile *output = new TFile(output_location+"/pion_selection.root","RECREATE");
+    //hadron selection
+    TString hadron;
+    if (Hadron_pid==211){hadron="pion";}
+    else if (Hadron_pid==-211){hadron="pion_minus";}
+    else if (Hadron_pid==2212){hadron="proton";}
+    else if (Hadron_pid==321){hadron="kaon";}
+    //in case a pid not valid in given, give a message and end macro
+    else {
+        cout<<"PID not valid"<<endl;
+        return;}
 
-    Float_t pid, TOF, path, beta_pi, p, charge, D_T, theo_time, exp_time, start_time, status, DC_R1_edge, DC_R2_edge, DC_R3_edge;
+    //Transform input run number to Tstring with correct number of digits
+    TString run_N_str = TString::Format("%06d", run_N);
+
+    //Get input file
+    TFile *input_file;
+    TNtuple *input_tuple;
+
+    if      (run_location=="own_pc"){input_file = new TFile("data/ntuples_"+fwd_rec+"_"+run_N_str+".root","READ");}
+    else if (run_location=="farm")  {input_file = new TFile("", "READ");}
+    input_tuple = (TNtuple*)input_file->Get("DT");
+
+    //Output root file
+    TString output_location;
+    if      (run_location=="own_pc"){output_location = "output_"+fwd_rec+"/"+torus_pol+"/"+type+"/"+detector+"/"+Target+"/"+run_N_str+"/";}
+    else if (run_location=="farm")  {output_location = "/volatile/clas12/antorad/rge/MR_analysis/"+type+"/pass1/"+torus_pol+"/"+fwd_rec+"/"+detector+"/"+Target+"/"+run_N_str+"/";}
+    gSystem->Exec("mkdir -vp "+output_location);
+    cout<<"Output location: "<<output_location<<endl;
+
+    TFile *output = new TFile(output_location+"/"+hadron+"_selection.root","RECREATE");
+
+    Float_t pid, TOF, path, beta_pi, p, charge, D_T, theo_time, exp_time, start_time, status;
     Float_t pimass = 0.139570;
     Float_t c = 29.9702547;
+
+    //Tuple for pion counting
+    TNtuple *pion_tuple = new TNtuple("pion_ntuple","pions","p:D_T");
 
     cout<<"Reading input tuple"<<endl;
     //------Read branches with variables needed for cuts and plots------
@@ -22,9 +74,6 @@ void processChain(TChain* input_tuple, TString output_location){
     input_tuple->SetBranchAddress("p",&p);
     input_tuple->SetBranchAddress("charge",&charge);
     input_tuple->SetBranchAddress("status",&status);
-    input_tuple->SetBranchAddress("DC_R1_edge",&DC_R1_edge);
-    input_tuple->SetBranchAddress("DC_R2_edge",&DC_R2_edge);
-    input_tuple->SetBranchAddress("DC_R3_edge",&DC_R3_edge);
 
     //Create TH2 histos for positive and pions
     //TH2F* h2_dt_p_pos = new TH2F("h2_dt_p_pos","h2_dt_p_pos",100,0,10,100,-1.5,1.5);
@@ -55,14 +104,15 @@ void processChain(TChain* input_tuple, TString output_location){
         //    h2_dt_p_pos->Fill(p,D_T);
         //}
 
-        if (pid==211&&status<4000 && DC_R1_fc_pi<DC_R1_edge && DC_R2_fc_pi<DC_R2_edge && DC_R3_fc_pi<DC_R3_edge){
+        if (pid==Hadron_pid&&status<4000){
             //Fill general all pion tuple
             //pion_nofilter_tuple->Fill(hadron_vars);
             h2_dt_p_pi_nocut->Fill(p,D_T);
+            pion_tuple->Fill(p,D_T);
 
             //dermine which specific p bin the pion belongs to and fill
             int bin_p = int(p/p_step);
-            if (bin_p<N_slices){
+            if (bin_p<N_slices&&bin_p>=0){
                 h_p_slice[bin_p]->Fill(D_T);
             }
         }
@@ -169,7 +219,7 @@ void processChain(TChain* input_tuple, TString output_location){
     lower_lim_res->Write();
 
 //WRITE PARAMETERS INTO TXT FILE
-    ofstream myFile(output_location+"/pion_fit_pars.txt");
+    ofstream myFile(output_location+"/"+hadron+"_fit_pars.txt");
     myFile<<"MEAN Polynomial fit: [a]*p*p+[b]*p+[c]"<<endl;
     myFile<<"a: "<<fit_mu->GetParameter(0)<<" , error: "<<fit_mu->GetParError(0)<<endl;
     myFile<<"b: "<<fit_mu->GetParameter(1)<<" , error: "<<fit_mu->GetParError(1)<<endl;
@@ -320,96 +370,34 @@ void processChain(TChain* input_tuple, TString output_location){
     fit_res_sigma_up->Draw("same");
     c_sumfit->Write();
 
+    cout<<"Selection completed"<<endl;
+
+    //Counting pions
+    Long64_t n_pion_entries = pion_tuple->GetEntries();
+    Long64_t n_good_pions = 0;
+    double up_lim, low_lim;
+
+    double a_up  = fit_res_sigma_up->GetParameter(0);
+    double b_up  = fit_res_sigma_up->GetParameter(1);
+    double e_up  = fit_res_sigma_up->GetParameter(2);
+    double a_low = fit_res_sigma_low->GetParameter(0);
+    double b_low = fit_res_sigma_low->GetParameter(1);
+    double e_low = fit_res_sigma_low->GetParameter(2);
+
+    pion_tuple->SetBranchAddress("D_T",&D_T);
+    pion_tuple->SetBranchAddress("p",&p);
+
+    for (Long64_t i=0;i<n_pion_entries;i++) {
+        pion_tuple->GetEntry(i);
+        up_lim = sqrt(pow(a_up,2)+pow(b_up/pow(p,e_up),2));
+        low_lim = -sqrt(pow(a_low,2)+pow(b_low/pow(p,e_low),2));
+
+        if (D_T< up_lim && D_T > low_lim){n_good_pions++;}
+    }
+    cout<<"Total pion candidates: "<<n_pion_entries<<endl;
+    cout<<"Total pion selected: "<<n_good_pions<<endl;
+
     output->Close();
-}
-
-//Main function that recieves a txt with a list of run number asn the name of the output file
-void pion_selection(const char* inputFileName, TString Target, TString type="data"){
-    ROOT::EnableImplicitMT();
-
-    // Open the input text file
-    std::ifstream inputFile(inputFileName);
-
-    // Create a TChain to combine input TNuples
-    TChain* input_tuple = new TChain("DT");
-    TChain* input_tuple_mc = new TChain("MC");
-
-    // Read each line from the text file and add the corresponding ROOT file to the TChain
-    char buffer [10];
-    std::string line;
-    while (std::getline(inputFile, line)) {
-        int run_N = stoi(line);
-        sprintf(buffer,"%0*d", 6, run_N);
-        TString run_N_str=TString(buffer);
-        if (type=="data"){
-            cout<<"Adding run: "<<line<<endl;
-            input_tuple->Add(type+"/ntuples_"+fwd_rec+"_"+run_N_str+".root");
-        }
-        if (type=="simul"){
-            cout<<"Addind simul job: "<<line<<endl;
-            input_tuple->Add(type+"/"+Target+"/ntuples_"+fwd_rec+"_"+run_N_str+".root");
-            input_tuple_mc->Add(type+"/"+Target+"/ntuples_"+fwd_rec+"_"+run_N_str+".root");
-        }
-    }
-
-    // Close the input file
-    inputFile.close();
-
-    //process the Tchain to make plots and output tuples
-    TString output_location = "output_"+fwd_rec+"/"+type+"/"+Target+"/";
-    gSystem->Exec("mkdir -vp "+output_location);
-    cout<<"Output location: "<<output_location<<endl;
-
-    processChain(input_tuple, output_location);
-    cout<<"Data tuple done"<<endl;
-
-    if (type=="simul") {
-        output_location=output_location+"thrown/";
-        processChain(input_tuple_mc, output_location);
-        cout<<"MC tuple done"<<endl;
-    }
-
     //delete all objects
     delete input_tuple;
-    delete input_tuple_mc;
-}
-
-//Main function that recieves a run number as the input
-void pion_selection(int run_N=000000, TString Target="unkw", TString type="data"){
-    ROOT::EnableImplicitMT();
-
-    // Create a TChain to load input TNuples
-    TChain* input_tuple = new TChain("DT");
-    TChain* input_tuple_mc = new TChain("MC");
-
-    //Transform input run number to Tstring with correct number of digits
-    TString run_N_str = TString::Format("%06d", run_N);
-
-    //Output directory
-    TString output_location;
-    output_location = "output_"+fwd_rec+"/"+torus_pol+"/"+type+"/"+detector+"/"+Target+"/"+run_N_str+"/";
-    gSystem->Exec("mkdir -vp "+output_location);
-    cout<<"Output location: "<<output_location<<endl;
-
-    if (type=="data"){
-        input_tuple->Add(type+"/ntuples_"+fwd_rec+"_"+run_N_str+".root");
-    }
-    if (type=="simul"){
-        input_tuple->Add(type+"/"+Target+"/ntuples_"+fwd_rec+"_"+run_N_str+".root");
-        input_tuple_mc->Add(type+"/"+Target+"/ntuples_"+fwd_rec+"_"+run_N_str+".root");
-    }
-
-    //process the Tchain to make plots and output tuples
-    processChain(input_tuple, output_location);
-    cout<<"Data tuple done"<<endl;
-
-    if (type=="simul") {
-        output_location=output_location+"thrown/";
-        processChain(input_tuple_mc, output_location);
-        cout<<"MC tuple done"<<endl;
-    }
-
-    //delete all objects
-    delete input_tuple;
-    delete input_tuple_mc;
 }
